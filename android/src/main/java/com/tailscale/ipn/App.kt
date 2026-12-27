@@ -115,6 +115,8 @@ class App : UninitializedApp(), libtailscale.AppContext, ViewModelStoreOwner {
     mdmChangeReceiver = MDMSettingsChangedReceiver()
     val filter = IntentFilter(Intent.ACTION_APPLICATION_RESTRICTIONS_CHANGED)
     registerReceiver(mdmChangeReceiver, filter)
+    RootProxyController.cleanupIfDirtyAsync(this, getUnencryptedPrefs())
+    Libtailscale.setTunnelMode(getTunnelMode().id)
     createNotificationChannel(
         STATUS_CHANNEL_ID,
         getString(R.string.vpn_status),
@@ -613,9 +615,20 @@ open class UninitializedApp : Application() {
     return getUnencryptedPrefs().getBoolean(ABLE_TO_START_VPN_KEY, false)
   }
 
-  private fun getUnencryptedPrefs(): SharedPreferences {
+  fun getUnencryptedPrefs(): SharedPreferences {
     return getSharedPreferences(UNENCRYPTED_PREFERENCES, MODE_PRIVATE)
   }
+
+  fun getTunnelMode(): TunnelMode = ProxyPreferences.getTunnelMode(getUnencryptedPrefs())
+
+  fun setTunnelMode(mode: TunnelMode) {
+    ProxyPreferences.setTunnelMode(getUnencryptedPrefs(), mode)
+    Libtailscale.setTunnelMode(mode.id)
+  }
+
+  fun getProxyConfig(): ProxyConfig = ProxyPreferences.getProxyConfig(getUnencryptedPrefs())
+
+  fun saveProxyConfig(cfg: ProxyConfig) = ProxyPreferences.saveProxyConfig(getUnencryptedPrefs(), cfg)
 
   /**
    * Starts IPNService as a foreground service without creating a VPN tunnel. This prevents Android
@@ -635,6 +648,15 @@ open class UninitializedApp : Application() {
   }
 
   fun startVPN() {
+    if (getTunnelMode() == TunnelMode.PROXY_USERSPACE) {
+      val intent = Intent(this, ProxyService::class.java).apply { action = ProxyService.ACTION_START_PROXY }
+      try {
+        startForegroundService(intent)
+      } catch (e: Exception) {
+        TSLog.e(TAG, "startProxy hit exception: $e")
+      }
+      return
+    }
     val intent = Intent(this, IPNService::class.java).apply { action = IPNService.ACTION_START_VPN }
     // FLAG_UPDATE_CURRENT ensures that if the intent is already pending, the existing intent will
     // be updated rather than creating multiple redundant instances.
@@ -661,6 +683,15 @@ open class UninitializedApp : Application() {
   }
 
   fun stopVPN() {
+    if (getTunnelMode() == TunnelMode.PROXY_USERSPACE) {
+      val intent = Intent(this, ProxyService::class.java).apply { action = ProxyService.ACTION_STOP_PROXY }
+      try {
+        startService(intent)
+      } catch (e: Exception) {
+        TSLog.e(TAG, "stopProxy hit exception: $e")
+      }
+      return
+    }
     val intent = Intent(this, IPNService::class.java).apply { action = IPNService.ACTION_STOP_VPN }
     try {
       startService(intent)
@@ -672,6 +703,15 @@ open class UninitializedApp : Application() {
   }
 
   fun restartVPN() {
+    if (getTunnelMode() == TunnelMode.PROXY_USERSPACE) {
+      val intent = Intent(this, ProxyService::class.java).apply { action = ProxyService.ACTION_RESTART_PROXY }
+      try {
+        startService(intent)
+      } catch (e: Exception) {
+        TSLog.e(TAG, "restartProxy hit exception: $e")
+      }
+      return
+    }
     val intent =
         Intent(this, IPNService::class.java).apply { action = IPNService.ACTION_RESTART_VPN }
     try {
@@ -722,9 +762,13 @@ open class UninitializedApp : Application() {
   ): Notification {
     val title = getString(if (vpnRunning) R.string.connected else R.string.not_connected)
     val message =
-        if (vpnRunning && exitNodeName != null) {
-          getString(R.string.using_exit_node, exitNodeName)
-        } else null
+        when {
+          vpnRunning && getTunnelMode() == TunnelMode.PROXY_USERSPACE ->
+              "Local Proxy: ${getProxyConfig().listenAddr}" +
+                  (if (exitNodeName != null) " • ${getString(R.string.using_exit_node, exitNodeName)}" else "")
+          vpnRunning && exitNodeName != null -> getString(R.string.using_exit_node, exitNodeName)
+          else -> null
+        }
     val icon = if (vpnRunning) R.drawable.ic_notification else R.drawable.ic_notification_disabled
     val action =
         if (vpnRunning) IPNReceiver.INTENT_DISCONNECT_VPN else IPNReceiver.INTENT_CONNECT_VPN

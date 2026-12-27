@@ -28,7 +28,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tailscale.ipn.BuildConfig
+import com.tailscale.ipn.ProxyConfig
+import com.tailscale.ipn.QuicPolicy
 import com.tailscale.ipn.R
+import com.tailscale.ipn.TunnelMode
 import com.tailscale.ipn.mdm.AlwaysNeverUserDecides
 import com.tailscale.ipn.mdm.MDMSettings
 import com.tailscale.ipn.mdm.ShowHide
@@ -69,6 +72,10 @@ fun SettingsView(
   val corpDNSEnabled by settingsViewModel.corpDNSEnabled.collectAsStateWithLifecycle()
   val isClientRemoteLoggingEnabled by
       settingsViewModel.isClientRemoteLoggingEnabled.collectAsStateWithLifecycle()
+  val tunnelMode by settingsViewModel.tunnelMode.collectAsStateWithLifecycle()
+  val proxyConfig by settingsViewModel.proxyConfig.collectAsStateWithLifecycle()
+  val rootAvailable by settingsViewModel.rootAvailable.collectAsStateWithLifecycle()
+  val proxyRulesDirty by settingsViewModel.proxyRulesDirty.collectAsStateWithLifecycle()
   val isVPNPrepared by appViewModel.vpnPrepared.collectAsStateWithLifecycle()
   val showTailnetLock by MDMSettings.manageTailnetLock.flow.collectAsStateWithLifecycle()
   val useTailscaleSubnets by MDMSettings.useTailscaleSubnets.flow.collectAsStateWithLifecycle()
@@ -90,12 +97,20 @@ fun SettingsView(
               isMDMConfigured = MDMSettings.isMDMConfigured,
               isDebugBuild = BuildConfig.DEBUG,
               appVersion = AppVersion.Short(),
+              tunnelMode = tunnelMode,
+              proxyConfig = proxyConfig,
+              rootAvailable = rootAvailable,
+              proxyRulesDirty = proxyRulesDirty,
           ),
       nav = settingsNav,
       isTv = isAndroidTV(),
       toggleIsClientRemoteLoggingEnabled = settingsViewModel::toggleIsClientRemoteLoggingEnabled,
       showDisableLoggingDialog = { showDisableLoggingDialog = true },
       openAdmin = { handler.openUri(Links.ADMIN_URL) },
+      onToggleProxyMode = settingsViewModel::toggleProxyMode,
+      onToggleTransparentRedirect = settingsViewModel::toggleTransparentRedirect,
+      onToggleBlockQuic = settingsViewModel::toggleBlockQuic,
+      onCleanupDirtyRules = settingsViewModel::cleanupDirtyRules,
   )
 
   if (showDisableLoggingDialog) {
@@ -158,6 +173,10 @@ private data class SettingsUIState(
     val isMDMConfigured: Boolean,
     val isDebugBuild: Boolean,
     val appVersion: String,
+    val tunnelMode: TunnelMode = TunnelMode.VPN,
+    val proxyConfig: ProxyConfig = ProxyConfig(),
+    val rootAvailable: Boolean = false,
+    val proxyRulesDirty: Boolean = false,
 )
 
 @Composable
@@ -168,6 +187,10 @@ private fun SettingsScreen(
     toggleIsClientRemoteLoggingEnabled: () -> Unit,
     showDisableLoggingDialog: () -> Unit,
     openAdmin: () -> Unit,
+    onToggleProxyMode: (Boolean) -> Unit = {},
+    onToggleTransparentRedirect: (Boolean) -> Unit = {},
+    onToggleBlockQuic: (Boolean) -> Unit = {},
+    onCleanupDirtyRules: () -> Unit = {},
 ) {
   Scaffold(
       topBar = {
@@ -226,6 +249,47 @@ private fun SettingsScreen(
       if (state.showSubnetRouting) {
         Lists.ItemDivider()
         ListItemText(R.string.subnet_routing, onClick = nav.onNavigateToSubnetRouting)
+      }
+
+      Lists.SectionDivider()
+      Lists.MutedHeader(text = "Connection Mode")
+      ListItemSwitch(
+          title = "Local Proxy Mode (Root)",
+          subtitle =
+              if (state.rootAvailable)
+                  "Userspace SOCKS5/HTTP on ${state.proxyConfig.listenAddr} without VpnService"
+              else "Requires root access (KernelSU-Next / APatch / Magisk)",
+          isOn = state.tunnelMode == TunnelMode.PROXY_USERSPACE,
+          enabled = state.rootAvailable || state.tunnelMode == TunnelMode.PROXY_USERSPACE,
+          onToggle = onToggleProxyMode,
+      )
+      if (state.tunnelMode == TunnelMode.PROXY_USERSPACE) {
+        Lists.ItemDivider()
+        ListItemSwitch(
+            title = "Transparent Redirect (TCP + DNS)",
+            subtitle = "Redirect non-proxy-aware apps via iptables/ip6tables",
+            isOn = state.proxyConfig.transparentEnabled,
+            enabled = state.rootAvailable,
+            onToggle = onToggleTransparentRedirect,
+        )
+        if (state.proxyConfig.transparentEnabled) {
+          Lists.ItemDivider()
+          ListItemSwitch(
+              title = "Block QUIC (UDP/443)",
+              subtitle = "Force apps to fall back to TCP through proxy",
+              isOn = state.proxyConfig.quicPolicy == QuicPolicy.BLOCK,
+              enabled = state.rootAvailable,
+              onToggle = onToggleBlockQuic,
+          )
+        }
+      }
+      if (state.proxyRulesDirty) {
+        Lists.ItemDivider()
+        ListItemText(
+            title = "Clean Up Stale Redirect Rules",
+            subtitle = "Root rules may still be active; tap to roll back",
+            onClick = onCleanupDirtyRules,
+        )
       }
 
       Lists.ItemDivider()

@@ -53,6 +53,16 @@ class AppViewModel(application: Application, private val taildropPrompt: Flow<Un
   // VpnServiceBuilder.establish, and consumed by UI to reflect VPN state.
   val _vpnActive = MutableStateFlow(false)
   val vpnActive: StateFlow<Boolean> = _vpnActive
+  val _proxyActive = MutableStateFlow(false)
+  val proxyActive: StateFlow<Boolean> = _proxyActive
+  val _proxyListenAddr = MutableStateFlow(ProxyConfig.DEFAULT_LISTEN_ADDR)
+  val proxyListenAddr: StateFlow<String> = _proxyListenAddr
+  val _proxyRulesDirty = MutableStateFlow(false)
+  val proxyRulesDirty: StateFlow<Boolean> = _proxyRulesDirty
+  val _rootAvailable = MutableStateFlow(false)
+  val rootAvailable: StateFlow<Boolean> = _rootAvailable
+  val _proxyError = MutableStateFlow<String?>(null)
+  val proxyError: StateFlow<String?> = _proxyError
   // Select Taildrop directory
   var directoryPickerLauncher: ActivityResultLauncher<Uri?>? = null
   private val _triggerDirectoryPicker = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -116,5 +126,27 @@ class AppViewModel(application: Application, private val taildropPrompt: Flow<Un
 
   fun setVpnPrepared(isPrepared: Boolean) {
     _vpnPrepared.value = isPrepared
+  }
+
+  fun setProxyActive(isActive: Boolean) {
+    _proxyActive.value = isActive
+  }
+
+  fun setProxyListenAddr(addr: String) {
+    if (addr.isNotEmpty()) {
+      _proxyListenAddr.value = addr
+    }
+  }
+
+  fun setProxyRulesDirty(dirty: Boolean) {
+    _proxyRulesDirty.value = dirty
+  }
+
+  fun setRootAvailable(available: Boolean) {
+    _rootAvailable.value = available
+  }
+
+  fun setProxyError(err: String?) {
+    _proxyError.value = err
   }
 }
