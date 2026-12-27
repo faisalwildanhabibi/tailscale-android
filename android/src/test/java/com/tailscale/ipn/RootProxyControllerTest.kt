@@ -3,11 +3,11 @@
 
 package com.tailscale.ipn
 
+import java.io.File
+import kotlin.io.path.createTempDirectory
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
-import kotlin.io.path.createTempDirectory
 
 class RootProxyControllerTest {
   @Test
@@ -57,7 +57,9 @@ class RootProxyControllerTest {
     var allowSu = false
     val controller =
         RootProxyController(
-            su = { _, _ -> if (allowSu) SuResult(0, "", "") else SuResult(126, "", "Permission denied") },
+            su = { _, _ ->
+              if (allowSu) SuResult(0, "", "") else SuResult(126, "", "Permission denied")
+            },
             markerFile = marker,
         )
 

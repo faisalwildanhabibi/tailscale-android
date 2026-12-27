@@ -628,7 +628,8 @@ open class UninitializedApp : Application() {
 
   fun getProxyConfig(): ProxyConfig = ProxyPreferences.getProxyConfig(getUnencryptedPrefs())
 
-  fun saveProxyConfig(cfg: ProxyConfig) = ProxyPreferences.saveProxyConfig(getUnencryptedPrefs(), cfg)
+  fun saveProxyConfig(cfg: ProxyConfig) =
+      ProxyPreferences.saveProxyConfig(getUnencryptedPrefs(), cfg)
 
   /**
    * Starts IPNService as a foreground service without creating a VPN tunnel. This prevents Android
@@ -649,7 +650,8 @@ open class UninitializedApp : Application() {
 
   fun startVPN() {
     if (getTunnelMode() == TunnelMode.PROXY_USERSPACE) {
-      val intent = Intent(this, ProxyService::class.java).apply { action = ProxyService.ACTION_START_PROXY }
+      val intent =
+          Intent(this, ProxyService::class.java).apply { action = ProxyService.ACTION_START_PROXY }
       try {
         startForegroundService(intent)
       } catch (e: Exception) {
@@ -684,7 +686,8 @@ open class UninitializedApp : Application() {
 
   fun stopVPN() {
     if (getTunnelMode() == TunnelMode.PROXY_USERSPACE) {
-      val intent = Intent(this, ProxyService::class.java).apply { action = ProxyService.ACTION_STOP_PROXY }
+      val intent =
+          Intent(this, ProxyService::class.java).apply { action = ProxyService.ACTION_STOP_PROXY }
       try {
         startService(intent)
       } catch (e: Exception) {
@@ -704,7 +707,10 @@ open class UninitializedApp : Application() {
 
   fun restartVPN() {
     if (getTunnelMode() == TunnelMode.PROXY_USERSPACE) {
-      val intent = Intent(this, ProxyService::class.java).apply { action = ProxyService.ACTION_RESTART_PROXY }
+      val intent =
+          Intent(this, ProxyService::class.java).apply {
+            action = ProxyService.ACTION_RESTART_PROXY
+          }
       try {
         startService(intent)
       } catch (e: Exception) {
@@ -765,7 +771,9 @@ open class UninitializedApp : Application() {
         when {
           vpnRunning && getTunnelMode() == TunnelMode.PROXY_USERSPACE ->
               "Local Proxy: ${getProxyConfig().listenAddr}" +
-                  (if (exitNodeName != null) " â€¢ ${getString(R.string.using_exit_node, exitNodeName)}" else "")
+                  (if (exitNodeName != null)
+                      " • ${getString(R.string.using_exit_node, exitNodeName)}"
+                  else "")
           vpnRunning && exitNodeName != null -> getString(R.string.using_exit_node, exitNodeName)
           else -> null
         }

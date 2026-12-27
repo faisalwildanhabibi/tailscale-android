@@ -198,11 +198,23 @@ class RootProxyController(
     sb.appendLine("iptables $w -t nat -A $CHAIN_NAT -m owner --uid-owner 0 -j RETURN")
     sb.appendLine("iptables $w -t nat -A $CHAIN_NAT -m owner --uid-owner 2000 -j RETURN")
     sb.appendLine("iptables $w -t nat -A $CHAIN_NAT -p tcp --dport 5555 -j RETURN")
-    for (cidr in listOf("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "224.0.0.0/4")) {
+    for (cidr in
+        listOf(
+            "127.0.0.0/8",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "192.168.0.0/16",
+            "169.254.0.0/16",
+            "224.0.0.0/4",
+        )) {
       sb.appendLine("iptables $w -t nat -A $CHAIN_NAT -d $cidr -j RETURN")
     }
-    sb.appendLine("iptables $w -t nat -A $CHAIN_NAT -p udp --dport 53 -j REDIRECT --to-ports $dnsPort")
-    sb.appendLine("iptables $w -t nat -A $CHAIN_NAT -p tcp --dport 53 -j REDIRECT --to-ports $dnsPort")
+    sb.appendLine(
+        "iptables $w -t nat -A $CHAIN_NAT -p udp --dport 53 -j REDIRECT --to-ports $dnsPort"
+    )
+    sb.appendLine(
+        "iptables $w -t nat -A $CHAIN_NAT -p tcp --dport 53 -j REDIRECT --to-ports $dnsPort"
+    )
     sb.appendLine("iptables $w -t nat -A $CHAIN_NAT -p tcp -j REDIRECT --to-ports $transPort")
     sb.appendLine("iptables $w -t nat -A OUTPUT -j $CHAIN_NAT")
 
@@ -211,7 +223,9 @@ class RootProxyController(
       sb.appendLine("ip6tables $w -t nat -N $CHAIN_NAT")
       sb.appendLine("ip6tables $w -t nat -A $CHAIN_NAT -m owner --uid-owner $appUid -j RETURN")
       if (caps.supportsMarkMask) {
-        sb.appendLine("ip6tables $w -t nat -A $CHAIN_NAT -m mark --mark $markHex/$markHex -j RETURN")
+        sb.appendLine(
+            "ip6tables $w -t nat -A $CHAIN_NAT -m mark --mark $markHex/$markHex -j RETURN"
+        )
       }
       sb.appendLine("ip6tables $w -t nat -A $CHAIN_NAT -m owner --uid-owner 0 -j RETURN")
       sb.appendLine("ip6tables $w -t nat -A $CHAIN_NAT -m owner --uid-owner 2000 -j RETURN")
@@ -220,18 +234,27 @@ class RootProxyController(
       sb.appendLine("ip6tables $w -t nat -A $CHAIN_NAT -d fe80::/10 -j RETURN")
       sb.appendLine("ip6tables $w -t nat -A $CHAIN_NAT -d ff00::/8 -j RETURN")
       // Tailscale ULA prefix must go through proxy before bypassing generic fc00::/7.
-      sb.appendLine("ip6tables $w -t nat -A $CHAIN_NAT -d fd7a:115c:a1e0::/48 -p tcp -j REDIRECT --to-ports $transPort")
+      sb.appendLine(
+          "ip6tables $w -t nat -A $CHAIN_NAT -d fd7a:115c:a1e0::/48 -p tcp -j REDIRECT --to-ports $transPort"
+      )
       sb.appendLine("ip6tables $w -t nat -A $CHAIN_NAT -d fc00::/7 -j RETURN")
-      sb.appendLine("ip6tables $w -t nat -A $CHAIN_NAT -p udp --dport 53 -j REDIRECT --to-ports $dnsPort")
-      sb.appendLine("ip6tables $w -t nat -A $CHAIN_NAT -p tcp --dport 53 -j REDIRECT --to-ports $dnsPort")
+      sb.appendLine(
+          "ip6tables $w -t nat -A $CHAIN_NAT -p udp --dport 53 -j REDIRECT --to-ports $dnsPort"
+      )
+      sb.appendLine(
+          "ip6tables $w -t nat -A $CHAIN_NAT -p tcp --dport 53 -j REDIRECT --to-ports $dnsPort"
+      )
       sb.appendLine("ip6tables $w -t nat -A $CHAIN_NAT -p tcp -j REDIRECT --to-ports $transPort")
       sb.appendLine("ip6tables $w -t nat -A OUTPUT -j $CHAIN_NAT")
     } else {
-      // Kernel lacks CONFIG_IP6_NF_NAT: prevent silent IPv6 DNS/TCP underlay leaks for non-bypassed apps.
+      // Kernel lacks CONFIG_IP6_NF_NAT: prevent silent IPv6 DNS/TCP underlay leaks for non-bypassed
+      // apps.
       sb.appendLine("ip6tables $w -t filter -N $CHAIN_NAT")
       sb.appendLine("ip6tables $w -t filter -A $CHAIN_NAT -m owner --uid-owner $appUid -j RETURN")
       if (caps.supportsMarkMask) {
-        sb.appendLine("ip6tables $w -t filter -A $CHAIN_NAT -m mark --mark $markHex/$markHex -j RETURN")
+        sb.appendLine(
+            "ip6tables $w -t filter -A $CHAIN_NAT -m mark --mark $markHex/$markHex -j RETURN"
+        )
       }
       sb.appendLine("ip6tables $w -t filter -A $CHAIN_NAT -m owner --uid-owner 0 -j RETURN")
       sb.appendLine("ip6tables $w -t filter -A $CHAIN_NAT -m owner --uid-owner 2000 -j RETURN")
@@ -272,6 +295,7 @@ class RootProxyController(
       ip6tables $w -t filter -F $CHAIN_NAT 2>/dev/null || true
       ip6tables $w -t filter -X $CHAIN_NAT 2>/dev/null || true
       exit 0
-    """.trimIndent()
+    """
+        .trimIndent()
   }
 }
