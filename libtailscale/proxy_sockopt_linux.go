@@ -47,13 +47,15 @@ func originalDst(conn net.Conn) (netip.AddrPort, error) {
 	var dst netip.AddrPort
 	var sockErr error
 	if err := raw.Control(func(fd uintptr) {
-		if rsa, err := unix.GetsockoptRawSockaddrAny(int(fd), unix.SOL_IP, soOriginalDst); err == nil {
+		if info, err := unix.GetsockoptIPv6MTUInfo(int(fd), unix.SOL_IP, soOriginalDst); err == nil {
+			rsa := (*unix.RawSockaddrAny)(unsafePointer(&info.Addr))
 			if ap, ok := parseRawSockaddrAny(rsa); ok {
 				dst = ap
 				return
 			}
 		}
-		if rsa6, err := unix.GetsockoptRawSockaddrAny(int(fd), unix.SOL_IPV6, ip6tSoOriginalDst); err == nil {
+		if info6, err := unix.GetsockoptIPv6MTUInfo(int(fd), unix.SOL_IPV6, ip6tSoOriginalDst); err == nil {
+			rsa6 := (*unix.RawSockaddrAny)(unsafePointer(&info6.Addr))
 			if ap, ok := parseRawSockaddrAny(rsa6); ok {
 				dst = ap
 				return

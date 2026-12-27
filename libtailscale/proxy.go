@@ -566,7 +566,7 @@ func (s *proxyServer) resolveDNS(ctx context.Context, query []byte, family strin
 	qName := strings.ToLower(q.Name.String())
 
 	if s.dnsManager != nil && isTailnetDNSName(qName) {
-		return s.dnsManager.Query(ctx, query, family, netip.AddrPortFrom(netip.IPv4Loopback(), 0))
+		return s.dnsManager.Query(ctx, query, family, netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), 0))
 	}
 
 	cacheKey := fmt.Sprintf("%s|%d|%d", qName, q.Type, q.Class)
@@ -583,7 +583,7 @@ func (s *proxyServer) resolveDNS(ctx context.Context, query []byte, family strin
 	if err != nil {
 		// Fallback to DNSManager if available (e.g., split-DNS or corporate resolver).
 		if s.dnsManager != nil {
-			return s.dnsManager.Query(ctx, query, family, netip.AddrPortFrom(netip.IPv4Loopback(), 0))
+			return s.dnsManager.Query(ctx, query, family, netip.AddrPortFrom(netip.AddrFrom4([4]byte{127, 0, 0, 1}), 0))
 		}
 		return nil, err
 	}
