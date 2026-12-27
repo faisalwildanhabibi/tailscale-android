@@ -106,6 +106,13 @@ type IPNService interface {
 	UpdateVpnStatus(bool)
 }
 
+// ProxyService corresponds to our ProxyService in Java/Kotlin.
+type ProxyService interface {
+	ID() string
+	UpdateProxyStatus(active bool, listenAddr, errMsg string)
+	Close()
+}
+
 // VPNServiceBuilder corresponds to Android's VpnService.Builder.
 type VPNServiceBuilder interface {
 	SetMTU(int32) error
@@ -237,6 +244,28 @@ func RequestVPN(service IPNService) {
 
 func ServiceDisconnect(service IPNService) {
 	onDisconnect <- service
+}
+
+func SetTunnelMode(mode int32) {
+	tunnelMode.Store(mode)
+}
+
+func RequestProxy(service ProxyService, listenAddr, transAddr, dnsAddr string, fwmarkMask int32, authUser, authPass string) {
+	onProxyRequested <- proxyRequest{
+		service: service,
+		cfg: proxyConfig{
+			ListenAddr: listenAddr,
+			TransAddr:  transAddr,
+			DNSAddr:    dnsAddr,
+			FwmarkMask: fwmarkMask,
+			AuthUser:   authUser,
+			AuthPass:   authPass,
+		},
+	}
+}
+
+func DisconnectProxy(service ProxyService) {
+	onProxyDisconnect <- service
 }
 
 func SendLog(logstr []byte) {

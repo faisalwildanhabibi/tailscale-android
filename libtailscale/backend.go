@@ -93,15 +93,18 @@ func start(dataDir, directFileRoot string, hwAttestationPref bool, appCtx AppCon
 }
 
 type backend struct {
-	engine     wgengine.Engine
-	backend    *ipnlocal.LocalBackend
-	sys        *tsd.System
-	devices    *multiTUN
-	settings   settingsFunc
-	lastCfg    *router.Config
-	lastDNSCfg *dns.OSConfig
-	netMon     *netmon.Monitor
-	vpnFacade  *VPNFacade
+	engine       wgengine.Engine
+	backend      *ipnlocal.LocalBackend
+	sys          *tsd.System
+	dialer       *tsdial.Dialer
+	devices      *multiTUN
+	settings     settingsFunc
+	lastCfg      *router.Config
+	lastDNSCfg   *dns.OSConfig
+	netMon       *netmon.Monitor
+	vpnFacade    *VPNFacade
+	proxySrv     *proxyServer
+	proxyService ProxyService
 
 	logIDPublic logid.PublicID
 	logger      *logtail.Logger
@@ -212,6 +215,9 @@ func (a *App) runBackend(ctx context.Context, hardwareAttestation bool) error {
 					}
 					continue
 				}
+				if tunnelMode.Load() == TunnelModeProxy {
+					continue
+				}
 				// SetDNS only caches the VPN DNS configuration. Flush it to the
 				// VPN builder, as the engine does after a major link change.
 				if err := b.vpnFacade.ReconfigureVPN(); err != nil {
@@ -243,11 +249,60 @@ func (a *App) runBackend(ctx context.Context, hardwareAttestation bool) error {
 			}
 		case c := <-configs:
 			cfg = c
-			if vpnService.service == nil || !b.isConfigNonNilAndDifferent(cfg.rcfg, cfg.dcfg) {
+			if tunnelMode.Load() == TunnelModeProxy || vpnService.service == nil || !b.isConfigNonNilAndDifferent(cfg.rcfg, cfg.dcfg) {
 				configErrs <- nil
 				break
 			}
 			configErrs <- b.updateTUN(cfg.rcfg, cfg.dcfg)
+		case req := <-onProxyRequested:
+			b.CloseTUNs()
+			vpnService.service = nil
+
+			fwMask := req.cfg.FwmarkMask
+			if fwMask == 0 {
+				fwMask = defaultProxyFwmarkMask
+			}
+			netns.SetAndroidBindToNetworkFunc(func(fd int) error {
+				if ok := a.appCtx.BindSocketToNetwork(int32(fd)); !ok {
+					log.Printf("[unexpected] Proxy BindSocketToNetwork(%d) returned false", fd)
+				}
+				return nil
+			})
+			netns.SetAndroidProtectFunc(func(fd int) error {
+				if err := applySocketMark(fd, fwMask); err != nil {
+					log.Printf("applySocketMark(%d, %#x): %v", fd, fwMask, err)
+				}
+				return nil
+			})
+			b.backend.DebugRebind()
+
+			if b.proxySrv == nil {
+				b.proxySrv = newProxyServer(b.logger.Logf, b.dialer.UserDial, b.sys.DNSManager.Get(), b.getDNSBaseConfig, func(fd int) error {
+					_ = a.appCtx.BindSocketToNetwork(int32(fd))
+					return applySocketMark(fd, fwMask)
+				})
+			} else {
+				_ = b.proxySrv.Stop()
+			}
+			b.proxyService = req.service
+			actualAddr, err := b.proxySrv.Start(req.cfg)
+			if err != nil {
+				req.service.UpdateProxyStatus(false, "", err.Error())
+			} else {
+				req.service.UpdateProxyStatus(true, actualAddr, "")
+			}
+		case s := <-onProxyDisconnect:
+			if b.proxySrv != nil {
+				if err := b.proxySrv.Stop(); err != nil {
+					log.Printf("proxySrv.Stop: %v", err)
+				}
+			}
+			if b.proxyService != nil && b.proxyService.ID() == s.ID() {
+				netns.SetAndroidProtectFunc(nil)
+				netns.SetAndroidBindToNetworkFunc(nil)
+				b.proxyService = nil
+				s.UpdateProxyStatus(false, "", "")
+			}
 		case s := <-onVPNRequested:
 			if vpnService.service != nil && vpnService.service.ID() == s.ID() {
 				// Still the same VPN instance, do nothing
@@ -308,8 +363,11 @@ func (a *App) runBackend(ctx context.Context, hardwareAttestation bool) error {
 			}
 			if lastAndroidNetworkHandle != 0 &&
 				lastAndroidNetworkHandle != change.networkHandle &&
-				lastAndroidIfname == change.ifname && change.ifname != "" {
+				(tunnelMode.Load() == TunnelModeProxy || (lastAndroidIfname == change.ifname && change.ifname != "")) {
 				b.backend.DebugRebind()
+				if b.proxySrv != nil {
+					b.proxySrv.InvalidateDNSCache()
+				}
 			}
 			lastAndroidNetworkHandle = change.networkHandle
 			lastAndroidIfname = change.ifname
@@ -409,6 +467,7 @@ func (a *App) newBackend(dataDir string, appCtx AppContext, store *stateStore,
 	}
 	sys.Set(ns)
 	ns.ProcessLocalIPs = false // let Android kernel handle it; VpnBuilder sets this up
+	ns.CheckLocalTransportEndpoints = true
 	ns.ProcessSubnets = true   // for Android-being-an-exit-node support
 	sys.NetstackRouter.Set(true)
 	if w, ok := sys.Tun.GetOK(); ok {
@@ -433,6 +492,7 @@ func (a *App) newBackend(dataDir string, appCtx AppContext, store *stateStore,
 	b.engine = engine
 	b.backend = lb
 	b.sys = sys
+	b.dialer = dialer
 	go func() {
 		err := lb.Start(ipn.Options{})
 		if err != nil {

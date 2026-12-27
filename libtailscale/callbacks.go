@@ -5,15 +5,23 @@ package libtailscale
 
 import (
 	"sync"
+	"sync/atomic"
 )
 
 var (
+	// tunnelMode tracks TunnelModeVPN (0) vs TunnelModeProxy (1).
+	tunnelMode atomic.Int32
+
 	// onVPNRequested receives global IPNService references when
 	// a VPN connection is requested.
 	onVPNRequested = make(chan IPNService)
 	// onDisconnect receives global IPNService references when
 	// disconnecting.
 	onDisconnect = make(chan IPNService)
+	// onProxyRequested receives ProxyService start requests.
+	onProxyRequested = make(chan proxyRequest)
+	// onProxyDisconnect receives ProxyService stop requests.
+	onProxyDisconnect = make(chan ProxyService)
 
 	// onGoogleToken receives google ID tokens.
 	onGoogleToken = make(chan string)
